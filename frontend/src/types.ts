@@ -122,10 +122,18 @@ export interface SourceOut {
   verified: boolean
 }
 
+export interface AgentThought {
+  step: number
+  tool: string
+  detail: string
+}
+
 export interface AskResponse {
   answer: string
   sources: SourceOut[]
   verified: boolean
+  /** Agent 编排思考轨迹（任务规划与工具调用记录） */
+  thoughts?: AgentThought[]
 }
 
 // ============ 模块三 翻译 ============

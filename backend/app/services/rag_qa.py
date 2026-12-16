@@ -336,8 +336,23 @@ class RagQAEngine:
         if not hits:
             yield {"type": "done", "answer": REFUSAL_TEXT, "sources": [], "verified": True}
             return
+        async for ev in self.synthesize_stream(question, chunks, hits, history):
+            yield ev
+
+    async def synthesize_stream(
+        self,
+        question: str,
+        chunks: list[dict[str, Any]],
+        hits: list[dict[str, Any]],
+        history: list[dict[str, str]] | None = None,
+    ):
+        """带 [S#] 锚点流式综合作答（从 ask_stream 抽出，供 Agent 编排层复用）。
+
+        chunks 与 hits 须下标一一对应（[S#] = chunks 第 # 项）。
+        事件契约同 ask_stream：delta 正文增量 / done 收尾全量结果。
+        """
         multi = len({c["paper_id"] for c in chunks}) > 1
-        prompt = _build_prompt(question, chunks, multi, _prompt_history(history))
+        prompt = _build_prompt(question, chunks, multi, _prompt_history(history or []))
 
         raw_parts: list[str] = []
         pending = ""  # 尾部暂存：防止把 QUOTES_MARKER 半截前缀先发给用户

@@ -5,6 +5,7 @@ import {
   Badge,
   Button,
   Checkbox,
+  Collapse,
   Empty,
   Input,
   Space,
@@ -13,7 +14,7 @@ import {
   Tooltip,
 } from 'antd'
 import * as api from '../api'
-import type { AskResponse, PaperInfo } from '../types'
+import type { AgentThought, AskResponse, PaperInfo } from '../types'
 
 interface Props {
   papers: PaperInfo[]
@@ -27,8 +28,17 @@ interface ChatTurn {
   question: string
   answer?: string
   response?: AskResponse
+  /** Agent 思考轨迹（任务规划与工具调用） */
+  thoughts?: AgentThought[]
   error?: string
   loading: boolean
+}
+
+const TOOL_LABELS: Record<string, string> = {
+  rag_search: '语料检索',
+  citation_graph: '引用图谱',
+  reference_lookup: '文献引用查找',
+  external_search: '外部检索',
 }
 
 const REFUSAL = '资料中未找到'
@@ -108,8 +118,22 @@ export default function QaPanel({ papers, selectedId, indexInfo, onJump }: Props
             ),
           )
         },
+        (thought) => {
+          // Agent 思考轨迹：规划与工具调用实时上屏
+          setTurns((xs) =>
+            xs.map((t) =>
+              t.id === id ? { ...t, thoughts: [...(t.thoughts ?? []), thought] } : t,
+            ),
+          )
+        },
       )
-      setTurns((xs) => xs.map((t) => (t.id === id ? { ...t, loading: false, response } : t)))
+      setTurns((xs) =>
+        xs.map((t) =>
+          t.id === id
+            ? { ...t, loading: false, response, thoughts: response.thoughts ?? t.thoughts }
+            : t,
+        ),
+      )
     } catch (e) {
       setTurns((xs) =>
         xs.map((t) =>
@@ -143,6 +167,13 @@ export default function QaPanel({ papers, selectedId, indexInfo, onJump }: Props
     for (const t of turns) {
       lines.push(`## Q：${t.question}`, '')
       if (t.error) lines.push(`（提问失败：${t.error}）`, '')
+      if (t.thoughts && t.thoughts.length > 0) {
+        lines.push(
+          '**工作流编排**：' +
+            t.thoughts.map((th) => `${TOOL_LABELS[th.tool] ?? th.tool}——${th.detail}`).join('；'),
+          '',
+        )
+      }
       if (t.response) {
         lines.push(t.response.answer, '')
         if (t.response.sources.length > 0) {
@@ -216,6 +247,36 @@ export default function QaPanel({ papers, selectedId, indexInfo, onJump }: Props
         {turns.map((turn) => (
           <div key={turn.id} className="qa-turn">
             <div className="qa-question">{turn.question}</div>
+            {(turn.thoughts?.length ?? 0) > 0 && (
+              <Collapse
+                ghost
+                size="small"
+                className="qa-thoughts"
+                items={[
+                  {
+                    key: 'thoughts',
+                    label: (
+                      <span>
+                        <Tag color="blue" style={{ marginInlineEnd: 6 }}>
+                          Agent
+                        </Tag>
+                        工作流编排 · {turn.thoughts!.length} 步思考
+                      </span>
+                    ),
+                    children: (
+                      <ol style={{ margin: 0, paddingLeft: 18, color: '#666', fontSize: 12 }}>
+                        {turn.thoughts!.map((th, i) => (
+                          <li key={`${th.step}-${i}`} style={{ marginBottom: 4 }}>
+                            <Tag style={{ marginInlineEnd: 6 }}>{TOOL_LABELS[th.tool] ?? th.tool}</Tag>
+                            {th.detail}
+                          </li>
+                        ))}
+                      </ol>
+                    ),
+                  },
+                ]}
+              />
+            )}
             {turn.loading && !turn.response && <Spin size="small" tip="检索与生成中…" />}
             {turn.error && (
               <Alert

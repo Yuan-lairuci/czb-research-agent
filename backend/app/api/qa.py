@@ -18,6 +18,7 @@ from app.models.qa_models import (
 )
 from app.services.chat_service import ChatServiceError
 from app.services.chunker import ChunkerContractError
+from app.services.agent import ResearchAgent
 from app.services.rag_qa import (
     ParsedPaperNotFoundError,
     RagError,
@@ -77,13 +78,15 @@ async def ask_stream(req: AskRequest) -> StreamingResponse:
 
     async def gen():
         try:
-            async for ev in get_engine().ask_stream(
+            async for ev in ResearchAgent(get_engine()).ask_stream(
                 question=req.question,
                 paper_ids=req.paper_ids,
                 top_k=req.top_k,
                 history=[{"question": t.question, "answer": t.answer} for t in req.history],
             ):
-                if ev["type"] == "delta":
+                if ev["type"] == "thought":
+                    yield _sse_frame({"delta": "", "done": False, "thought": ev})
+                elif ev["type"] == "delta":
                     yield _sse_frame({"delta": ev["delta"], "done": False})
                 else:
                     yield _sse_frame(
@@ -93,6 +96,7 @@ async def ask_stream(req: AskRequest) -> StreamingResponse:
                             "answer": ev["answer"],
                             "sources": [s.model_dump() for s in ev["sources"]],
                             "verified": ev["verified"],
+                            "thoughts": ev.get("thoughts", []),
                         }
                     )
         except RagError as exc:

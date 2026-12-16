@@ -3,6 +3,7 @@
  * 契约见 backend/app/api/{pdf_library,qa}.py。
  */
 import type {
+  AgentThought,
   AskRequest,
   AskResponse,
   BlockTranslation,
@@ -128,6 +129,7 @@ export function askQa(req: AskRequest): Promise<AskResponse> {
 export async function askQaStream(
   req: AskRequest,
   onDelta: (delta: string, full: string) => void,
+  onThought?: (thought: AgentThought) => void,
 ): Promise<AskResponse> {
   const res = await fetch(`${BASE}/api/qa/ask/stream`, {
     method: 'POST',
@@ -158,14 +160,25 @@ export async function askQaStream(
             sources?: AskResponse['sources']
             verified?: boolean
             error?: string
+            thought?: AgentThought
+            thoughts?: AgentThought[]
           }
           if (typeof obj.error === 'string' && obj.error) throw new ApiError(502, obj.error)
+          if (obj.thought && typeof obj.thought.tool === 'string') {
+            // Agent 思考轨迹：任务规划与工具调用实时回调
+            onThought?.(obj.thought)
+          }
           if (typeof obj.delta === 'string' && obj.delta) {
             full += obj.delta
             onDelta(obj.delta, full)
           }
           if (obj.done && typeof obj.answer === 'string') {
-            final = { answer: obj.answer, sources: obj.sources ?? [], verified: obj.verified ?? true }
+            final = {
+              answer: obj.answer,
+              sources: obj.sources ?? [],
+              verified: obj.verified ?? true,
+              thoughts: obj.thoughts,
+            }
           }
         } catch (e) {
           if (e instanceof ApiError) throw e
