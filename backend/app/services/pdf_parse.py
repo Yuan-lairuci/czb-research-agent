@@ -66,6 +66,24 @@ def body_text_of(contract: dict[str, Any]) -> str:
     return "\n".join(parts)
 
 
+def _ocr_page_texts(page: pymupdf.Page) -> list[str]:
+    """无文本层页面（扫描件）走 OCR 补文本；引擎缺失/失败返回空列表不阻塞解析。"""
+    try:
+        from app.services import ocr as ocr_service  # 惰性导入，避免循环依赖
+
+        engine = ocr_service.get_engine()
+        if engine is None:
+            return []
+        text = engine.recognize(ocr_service.render_page_png(page))
+    except Exception:  # noqa: BLE001 - OCR 尽力而为
+        return []
+    lines = [ln.strip() for ln in text.splitlines() if ln.strip()]
+    groups: list[str] = []
+    for i in range(0, len(lines), 8):
+        groups.append("\n".join(lines[i : i + 8]))
+    return groups
+
+
 # ---------------------------------------------------------------------------
 # 页面级提取
 # ---------------------------------------------------------------------------
@@ -346,6 +364,13 @@ def parse_pdf(pdf_path: Path, *, source_filename: str | None = None) -> dict[str
                     item = {"type": "text", "text": text}
                 text_items.append((float(bbox[1]), 0, item))
 
+            # 扫描件兜底：整页无文本层时 OCR 补文本块（按阅读顺序铺在页高上）
+            if not text_items:
+                ocr_groups = _ocr_page_texts(page)
+                for idx, group in enumerate(ocr_groups):
+                    y = (idx + 0.5) * page.rect.height / max(len(ocr_groups), 1)
+                    text_items.append((float(y), 0, {"type": "text", "text": group}))
+
             # 图片 -> figure 块（附图注文本）
             captions = [
                 item for item in text_items if _CAPTION_RE.match(str(item[2].get("text", "")))
@@ -417,6 +442,16 @@ def parse_pdf(pdf_path: Path, *, source_filename: str | None = None) -> dict[str
                     ):
                         ref_lines.extend(str(item["text"]).split("\n"))
             pages.append({"page_no": page_no + 1, "blocks": page_blocks})
+
+        # 扫描件标题兜底：无文本层标题提取失败时取首页 OCR 首段
+        if not title:
+            for page_data in pages:
+                for block in page_data["blocks"]:
+                    if block["type"] in ("text", "heading") and block["text"].strip():
+                        title = re.sub(r"\s+", " ", block["text"]).strip()[:160]
+                        break
+                if title:
+                    break
 
         references = _split_references(ref_lines) if ref_started else []
         contract = ParsedPaper(
