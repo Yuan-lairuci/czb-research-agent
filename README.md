@@ -11,8 +11,8 @@
 | 模块 | 能力 |
 | --- | --- |
 | 文献库 | PDF 上传解析（标题/页块/参考文献）、OCR 扫描件、语义去重与版本管理（LLM 版本差异总结） |
-| 阅读器 + 翻译 | pdf.js 版式渲染、逐页/整篇中英双向翻译、双栏对照、放大全屏、引用标记跳转 |
-| AI 问答 | RAG 检索增强问答、Token 级流式输出（SSE）、多轮对话记忆、逐条出处溯源（页码+原文引文+置信度）、导出 Markdown |
+| 阅读器 + 翻译 | pdf.js 版式渲染、逐页/整篇中英双向翻译、双栏对照、放大全屏、引用 [n]↔参考文献双向跳转 |
+| AI 问答 | Agent 工作流编排（LLM 规划→工具路由：RAG/引用图谱/文献引用/外部检索，思考轨迹可视化）、混合检索（BM25 稀疏 + 稠密向量加权 RRF 融合）、Token 级流式输出（SSE）、多轮对话记忆、逐条出处溯源（页码+原文引文+置信度）、导出 Markdown |
 | 检索推荐 | 多源文献检索、引用含金量筛选、一键入库、arXiv 追踪、GitHub 代码推荐 |
 | 引用图谱 | PageRank/中心性挖掘基石节点、引用关系图谱、Future Work 去重归纳 |
 | 写作 Copilot | 语言润色、TikZ/Graphviz/Mermaid/Matplotlib 图表生成、CSV→图表、Figure Caption 生成 |
@@ -24,7 +24,7 @@
               │  fetch /api/*（同源或 VITE_API_BASE）
               ▼
           backend (FastAPI) ──> OpenAI 兼容 LLM（DeepSeek / GPT 等，SSE 流式）
-              ├──> 向量检索（OpenAI 兼容 Embedding，支持 Ollama bge-m3；未配置自动回退内置 Hash 嵌入）
+              ├──> 混合检索（BM25 稀疏 + 稠密向量加权 RRF 融合；Embedding 未配置自动回退内置 Hash 嵌入）
               ├──> 文献库（PyMuPDF 解析 + SQLite 元数据 + 本地文件存储）
               └──> 翻译/图谱/推荐/写作 各服务
 ```
@@ -122,4 +122,15 @@ czb_research_agent/
 cd backend && python -m pytest tests/ -q
 ```
 
-核心契约测试：RAG 问答溯源、翻译引擎（空块跳 LLM/缓存/补译）、PDF 语义去重、版本差异。
+27 个测试文件 / 144 个测试用例，核心契约：RAG 问答溯源、Agent 规划与工具路由、混合检索融合、翻译引擎（空块跳 LLM/缓存/补译）、PDF 解析与 OCR 兜底、语义去重、版本差异。
+
+## 实测记录（docs/）
+
+| 文档 | 内容 |
+| --- | --- |
+| 技术文档.pdf | 技术方案全文（架构/关键技术/AI 协同开发与 Prompt 调优/测试） |
+| 测试实测证据-官方测试集.md | 541 页长书 chunking + 扫描件 OCR 全链路实测 |
+| 并发测试报告.md | 8 线程压测 + 双路并发问答（36+2 请求 100% 成功） |
+| Docker复现验证记录.md | 一键复现命令验证表 + 弱网构建容错 |
+| 引用双向跳转验证记录.md | 引用 [n]↔参考文献双向跳转实测 |
+| 混合检索与Agent编排-实测记录.md | BM25+RRF 融合实测数字 + Agent 组合提问实录 |
