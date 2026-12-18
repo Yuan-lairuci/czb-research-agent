@@ -125,6 +125,11 @@ def _parse_answer(raw: str) -> tuple[str, dict[int, str]]:
     return answer.strip(), quote_map
 
 
+def _norm_ws(s: str) -> str:
+    """折叠空白：OCR/断行文本的引文比对容错（严格逐字优先，其次空白归一）。"""
+    return re.sub(r"\s+", " ", s).strip()
+
+
 def _verify_sources(
     answer: str,
     quote_map: dict[int, str],
@@ -147,7 +152,9 @@ def _verify_sources(
         if 1 <= idx <= len(chunks):
             chunk = chunks[idx - 1]
             quote = quote_map.get(idx, "")
-            ok = bool(quote) and quote in chunk["text"]
+            ok = bool(quote) and (
+                quote in chunk["text"] or _norm_ws(quote) in _norm_ws(chunk["text"])
+            )
             if not ok:
                 all_ok = False
             sources.append(

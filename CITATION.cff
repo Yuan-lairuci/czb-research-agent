@@ -1,0 +1,20 @@
+cff-version: 1.2.0
+message: "如果你在研究中使用了本作品，请按以下信息引用。"
+title: "CiteScout：智领科研·意图驱动全流程科研助手 Agent"
+type: software
+authors:
+  - family-names: "梁"
+    given-names: "洲源"
+    alias: "Yuan-lairuci"
+version: "1.0.0"
+date-released: "2026-11-18"
+license: MIT
+repository-code: "https://github.com/Yuan-lairuci/czb-research-agent"
+url: "http://47.93.121.0:8080"
+keywords:
+  - "RAG"
+  - "科研助手"
+  - "Agent"
+  - "文献管理"
+  - "引用图谱"
+abstract: "面向科研全流程的智能助手 Agent：PDF 文献库与细粒度解析（含 OCR）、抗幻觉 RAG 问答（Agent 工作流编排、混合检索、出处溯源）、版式感知双语对照阅读、检索追踪推荐、引用图谱挖掘、写作 Copilot。"
