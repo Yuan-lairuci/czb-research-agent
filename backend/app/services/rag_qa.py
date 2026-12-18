@@ -235,6 +235,40 @@ class RagQAEngine:
                 cid = h["chunk"]["chunk_id"]
                 if cid not in merged or h["score"] > merged[cid]["score"]:
                     merged[cid] = h
+        # 稀疏词法路（BM25）：精确词/稀有符号块靠它翻盘（公式块稠密向量常排不进 top）
+        search_lexical = getattr(self.store, "search_lexical", None)
+        sparse: dict[str, dict[str, Any]] = {}
+        if search_lexical is not None:
+            for q in embed_texts:
+                for h in search_lexical(q, top_k=width, paper_ids=paper_ids):
+                    cid = h["chunk"]["chunk_id"]
+                    if cid not in sparse or h["score"] > sparse[cid]["score"]:
+                        sparse[cid] = h
+        if sparse:
+            # 加权 RRF 秩融合（k=60）：按名次而非分数量纲融合——
+            # 任一路排名靠前即翻盘，避免公式块这类稀疏强命中被稠密高分拥挤压死
+            rrf_k = 60.0
+            dense_w = float(os.environ.get("QA_FUSION_DENSE_W", "0.7"))
+            sparse_w = float(os.environ.get("QA_FUSION_SPARSE_W", "0.3"))
+            fused_scores: dict[str, float] = {}
+            fused_chunk: dict[str, dict[str, Any]] = {}
+            for rank, h in enumerate(
+                sorted(merged.values(), key=lambda x: x["score"], reverse=True), 1
+            ):
+                cid = h["chunk"]["chunk_id"]
+                fused_scores[cid] = fused_scores.get(cid, 0.0) + dense_w / (rrf_k + rank)
+                fused_chunk[cid] = h["chunk"]
+            for rank, h in enumerate(
+                sorted(sparse.values(), key=lambda x: x["score"], reverse=True), 1
+            ):
+                cid = h["chunk"]["chunk_id"]
+                fused_scores[cid] = fused_scores.get(cid, 0.0) + sparse_w / (rrf_k + rank)
+                fused_chunk[cid] = h["chunk"]
+            top = max(fused_scores.values()) or 1.0
+            merged = {
+                cid: {"chunk": fused_chunk[cid], "score": s / top}
+                for cid, s in fused_scores.items()
+            }
         hits = sorted(merged.values(), key=lambda h: h["score"], reverse=True)
         return [h["chunk"] for h in hits], hits
 

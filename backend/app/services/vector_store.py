@@ -6,7 +6,9 @@ Chroma 适配仅在 chromadb 可导入时启用（可选依赖，本地装不上
 from __future__ import annotations
 
 import json
+import math
 import os
+import re
 import threading
 from abc import ABC, abstractmethod
 from pathlib import Path
@@ -21,6 +23,17 @@ except ImportError:  # pragma: no cover - chromadb 为可选依赖
 
 META_FILE = "index.json"
 VECTORS_FILE = "index.npz"
+
+_LEX_WORD_RE = re.compile(r"[a-z0-9]+")
+_LEX_CJK_RE = re.compile(r"[\u4e00-\u9fff]")
+
+
+def _tokenize_lexical(text: str) -> list[str]:
+    """词法切分：ASCII 词（小写化）+ CJK 单字。""" 
+    low = text.lower()
+    toks = _LEX_WORD_RE.findall(low)
+    toks += _LEX_CJK_RE.findall(low)
+    return toks
 
 
 class VectorStoreError(RuntimeError):
@@ -48,6 +61,15 @@ class VectorStore(ABC):
     ) -> list[dict[str, Any]]:
         """余弦检索，返回 [{"chunk": dict, "score": float}]，分数降序；paper_ids 过滤。"""
 
+    def search_lexical(
+        self, query: str, top_k: int = 5, paper_ids: list[str] | None = None
+    ) -> list[dict[str, Any]]:
+        """词法检索（BM25）：精确词命中补稠密向量漏掉的公式块。
+
+        默认不支持返回 []（Chroma 等实现沿用），NumpyVectorStore 覆写。
+        """
+        return []
+
     @abstractmethod
     def remove_paper(self, paper_id: str) -> None:
         """删除某论文的全部块（重索引时替换）。"""
@@ -69,6 +91,12 @@ class NumpyVectorStore(VectorStore):
         self._chunks: list[dict[str, Any]] = []
         self._matrix: np.ndarray | None = None
         self._lock = threading.RLock()
+        self._mut_gen = 0  # chunks 变更代数，词法索引据此懒重建
+        self._lex_gen = -1
+        self._lex_post: dict[str, list[tuple[int, int]]] | None = None
+        self._lex_doclen: list[int] = []
+        self._lex_n = 0
+        self._lex_avgdl = 1.0
         self._load()
 
     def add(self, chunks: list[dict[str, Any]], vectors: list[list[float]]) -> None:
@@ -89,6 +117,7 @@ class NumpyVectorStore(VectorStore):
         with self._lock:
             self._chunks.extend(dict(c) for c in chunks)
             self._matrix = arr if self._matrix is None else np.vstack([self._matrix, arr])
+            self._mut_gen += 1
 
     def query(
         self, vector: list[float], top_k: int = 5, paper_ids: list[str] | None = None
@@ -112,6 +141,61 @@ class NumpyVectorStore(VectorStore):
             {"chunk": self._chunks[i], "score": float(scores[i])} for i in ranked[:top_k]
         ]
 
+    def search_lexical(
+        self, query: str, top_k: int = 5, paper_ids: list[str] | None = None
+    ) -> list[dict[str, Any]]:
+        """BM25 词法检索（k1=1.5, b=0.75），返回 [{"chunk": dict, "score": float}] 降序。"""
+        tokens = _tokenize_lexical(query)
+        if not tokens or top_k <= 0:
+            return []
+        with self._lock:
+            self._ensure_lex_index()
+            n = self._lex_n
+            if not n or not self._lex_post:
+                return []
+            avgdl = self._lex_avgdl
+            wanted = set(paper_ids) if paper_ids else None
+            acc: dict[int, float] = {}
+            for tok in tokens:
+                post = self._lex_post.get(tok)
+                if not post:
+                    continue
+                df = len(post)
+                idf = math.log(1.0 + (n - df + 0.5) / (df + 0.5))
+                for i, tf in post:
+                    if wanted is not None and self._chunks[i]["paper_id"] not in wanted:
+                        continue
+                    dl = self._lex_doclen[i]
+                    acc[i] = acc.get(i, 0.0) + idf * (tf * 2.5) / (
+                        tf + 1.5 * (0.25 + 0.75 * dl / avgdl)
+                    )
+            ranked2 = sorted(
+                acc.items(), key=lambda kv: (-kv[1], str(self._chunks[kv[0]]["chunk_id"]))
+            )
+            return [
+                {"chunk": self._chunks[i], "score": float(s)} for i, s in ranked2[:top_k]
+            ]
+
+    def _ensure_lex_index(self) -> None:
+        """按代数懒重建 BM25 统计；调用方须持 self._lock。"""
+        if self._lex_post is not None and self._lex_gen == self._mut_gen:
+            return
+        post: dict[str, dict[int, int]] = {}
+        doclen: list[int] = []
+        for i, c in enumerate(self._chunks):
+            toks = _tokenize_lexical(str(c.get("text", "")))
+            doclen.append(len(toks))
+            tf: dict[str, int] = {}
+            for t in toks:
+                tf[t] = tf.get(t, 0) + 1
+            for t, cnt in tf.items():
+                post.setdefault(t, {})[i] = cnt
+        self._lex_post = {t: sorted(d.items()) for t, d in post.items()}
+        self._lex_doclen = doclen
+        self._lex_n = len(doclen)
+        self._lex_avgdl = (sum(doclen) / len(doclen)) if doclen else 1.0
+        self._lex_gen = self._mut_gen
+
     def remove_paper(self, paper_id: str) -> None:
         keep = [i for i, c in enumerate(self._chunks) if c["paper_id"] != paper_id]
         if len(keep) == len(self._chunks):
@@ -119,6 +203,7 @@ class NumpyVectorStore(VectorStore):
         with self._lock:
             self._chunks = [self._chunks[i] for i in keep]
             self._matrix = self._matrix[keep] if (keep and self._matrix is not None) else None
+            self._mut_gen += 1
 
     def papers(self) -> dict[str, int]:
         counts: dict[str, int] = {}
