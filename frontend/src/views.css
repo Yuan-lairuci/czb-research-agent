@@ -23,21 +23,22 @@
 .topnav-btn {
   border: none;
   background: transparent;
-  padding: 6px 14px;
-  border-radius: 6px;
+  padding: 7px 16px;
+  border-radius: 8px;
   cursor: pointer;
   font-size: 14px;
-  color: #64748b;
+  color: rgba(255, 255, 255, 0.78);
   transition: color 0.15s, background 0.15s;
 }
 .topnav-btn:hover {
-  color: #2563eb;
-  background: #eff6ff;
+  color: #ffffff;
+  background: rgba(255, 255, 255, 0.12);
 }
 .topnav-active {
-  color: #2563eb;
-  background: #dbeafe;
+  color: #1d4ed8;
+  background: #ffffff;
   font-weight: 600;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.18);
 }
 
 /* ===== 帮助页 ===== */
