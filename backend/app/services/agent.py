@@ -3,12 +3,14 @@
 Planner-Executor 架构（对应国赛评分细则「Agent/工作流编排 9%」与「Function Calling 与工具集成 6%」）：
 
 1. Task Planning —— LLM 把复杂问题动态拆解为 1-3 个带工具选择的执行步骤（JSON 计划）；
+   计划执行完仍无资料时自动重规划（换工具/换查询词，最多 2 次），实现迭代式动态调整；
 2. 工具路由 —— 注册表分派到专家工具：
    - rag_search        语料向量检索（复用引擎跨语言两段式 _retrieve_smart）
    - citation_graph    引用图谱查询（库内论文互引邻域：谁引用了它 / 它引用了谁）
    - reference_lookup  参考文献定位（编号条目 + 引用处上下文）
    - external_search   外部学术 API（Semantic Scholar + arXiv 双源，Function Calling 外部调用）
 3. 综合作答 —— 工具发现合成为资料块，沿用 [S#] 出处锚点与逐字引文校验（防幻觉契约不变）。
+   前序步骤发现的论文自动带入后续 reference_lookup/citation_graph 步骤（中间结果喂下一步）。
 
 事件契约（在 rag_qa 事件基础上扩展）：
 {"type":"thought","step":int,"tool":str,"detail":str}  思考过程帧（前端「Agent 思考过程」可视化）；
@@ -42,6 +44,17 @@ _PLAN_PROMPT = """你是科研问答 Agent 的任务规划器（Task Planning）
 2. 复杂问题可拆多步但不超过 3 步；查询串尽量用英文关键词或论文英文标题。
 3. detail 用一句话（中文）写明这一步的目的。
 只输出 JSON 数组，格式：[{"tool":"rag_search","query":"...","detail":"..."}]，不要任何其他文本。
+"""
+
+_REPLAN_PROMPT = """你是科研问答 Agent 的任务规划器。上一批执行步骤没有找到任何资料，请基于执行轨迹给出 1 个替代步骤（换工具或换查询关键词），继续查找答案。
+
+可用工具：
+- rag_search：论文库语料检索
+- citation_graph：引用图谱查询
+- reference_lookup：参考文献定位
+- external_search：外部学术检索
+
+只输出 JSON 数组（最多 1 个步骤），格式：[{"tool":"...","query":"...","detail":"..."}]，不要任何其他文本。
 """
 
 _ASCII_WORD_RE = re.compile(r"[A-Za-z][A-Za-z0-9-]{2,}")
@@ -133,6 +146,29 @@ class ResearchAgent:
         except Exception:
             return None
         return _clean_plan(raw or "")
+
+    async def _replan(
+        self, question: str, history: list[dict[str, str]], observations: list[str]
+    ) -> list[dict[str, str]]:
+        """计划执行完仍无资料时的动态重规划：基于执行轨迹给 1 个替代步骤（失败返回空）。"""
+        if self.chat is None:
+            return []
+        trace = "\n".join(f"- {o}" for o in observations[-6:]) or "（无）"
+        try:
+            raw = await self.chat.chat(
+                [
+                    {
+                        "role": "user",
+                        "content": _REPLAN_PROMPT
+                        + f"\n执行轨迹：\n{trace}\n用户问题：{question}",
+                    }
+                ],
+                temperature=0,
+                max_tokens=300,
+            )
+        except Exception:
+            return []
+        return (_clean_plan(raw or "") or [])[:1]
 
     # ---------------- 工具实现 ----------------
 
@@ -272,15 +308,31 @@ class ResearchAgent:
         rag_hits: list[dict[str, Any]] = []
         note_chunks: list[dict[str, Any]] = []
         note_hits: list[dict[str, Any]] = []
+        observations: list[str] = []
+        discovered: list[str] = []
         ctx = {"top_k": top_k, "history": history, "paper_ids": paper_ids}
-        for i, step in enumerate(plan, start=1):
+        queue = list(plan)
+        step_no = 0
+        replans = 0
+        while queue and step_no < 5:
+            step = queue.pop(0)
+            step_no += 1
+            dispatch_ctx = ctx
+            scope_note = ""
+            if (
+                step["tool"] in ("reference_lookup", "citation_graph")
+                and not paper_ids
+                and discovered
+            ):
+                dispatch_ctx = {**ctx, "paper_ids": discovered[:3]}
+                scope_note = "（沿用前序发现的论文）"
             purpose = step["detail"] or "执行"
-            frame = {"type": "thought", "step": i, "tool": step["tool"],
-                     "detail": purpose + "｜查询：" + step["query"]}
+            frame = {"type": "thought", "step": step_no, "tool": step["tool"],
+                     "detail": purpose + "｜查询：" + step["query"] + scope_note}
             thoughts.append(frame)
             yield frame
             try:
-                result = await self._dispatch(step, ctx)
+                result = await self._dispatch(step, dispatch_ctx)
             except Exception as exc:
                 result = {"chunks": [], "hits": [],
                           "summary": f"{step['tool']} 调用失败（{type(exc).__name__}），已跳过"}
@@ -289,10 +341,29 @@ class ResearchAgent:
             else:
                 note_chunks.extend(result.get("chunks") or [])
                 note_hits.extend(result.get("hits") or [])
-            frame2 = {"type": "thought", "step": i, "tool": step["tool"],
+            for h in result.get("hits") or []:
+                pid = str(h["chunk"].get("paper_id") or "")
+                if pid and pid not in ("external", "__tools__") and pid not in discovered:
+                    discovered.append(pid)
+            observations.append(
+                f"{step['tool']}({step['query']})→{result.get('summary') or '空'}"
+            )
+            frame2 = {"type": "thought", "step": step_no, "tool": step["tool"],
                       "detail": str(result.get("summary") or "完成")}
             thoughts.append(frame2)
             yield frame2
+            if (
+                not (result.get("chunks") or result.get("hits"))
+                and not queue
+                and replans < 2
+                and step_no < 5
+            ):
+                new_steps = await self._replan(question, history, observations)
+                if new_steps:
+                    replans += 1
+                    for s in new_steps:
+                        s["detail"] = "重规划：" + (s.get("detail") or "换策略继续查找")
+                    queue.extend(new_steps)
 
         merged: dict[str, dict[str, Any]] = {}
         for h in rag_hits:
