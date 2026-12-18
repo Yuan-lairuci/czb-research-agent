@@ -40,8 +40,8 @@ import type {
   Zh2EnResponse,
 } from './types'
 
-// 后端地址：默认直连本地 8000，可用 VITE_API_BASE 覆盖
-export const BASE = import.meta.env.VITE_API_BASE ?? 'http://localhost:8000'
+// 后端地址：开发默认直连本地 8000；生产构建走同源 /api（nginx 反代）。均可用 VITE_API_BASE 覆盖
+export const BASE = import.meta.env.VITE_API_BASE ?? (import.meta.env.DEV ? 'http://localhost:8000' : '')
 
 /** 本会话内上传过的 PDF 原件（服务端暂无文件下载接口时供阅读器渲染）。 */
 export const localPdfCache = new Map<string, File>()
