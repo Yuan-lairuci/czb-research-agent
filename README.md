@@ -122,7 +122,7 @@ czb_research_agent/
 cd backend && python -m pytest tests/ -q
 ```
 
-27 个测试文件 / 144 个测试用例，核心契约：RAG 问答溯源、Agent 规划与工具路由、混合检索融合、翻译引擎（空块跳 LLM/缓存/补译）、PDF 解析与 OCR 兜底、语义去重、版本差异。
+29 个测试文件 / 151 个测试用例，核心契约：RAG 问答溯源、Agent 规划与工具路由、混合检索融合、翻译引擎（空块跳 LLM/缓存/补译）、PDF 解析与 OCR 兜底、语义去重、版本差异。
 
 ## 实测记录（docs/）
 
