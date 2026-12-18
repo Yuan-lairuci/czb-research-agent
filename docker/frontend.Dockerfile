@@ -7,7 +7,8 @@ FROM ${REGISTRY}node:20-alpine AS build
 WORKDIR /srv/app
 COPY frontend/package.json frontend/package-lock.json* ./
 ARG NPM_REGISTRY=https://registry.npmjs.org
-RUN npm install --registry=${NPM_REGISTRY}
+# npm 缓存挂载：弱网下重复构建不从零下载
+RUN --mount=type=cache,target=/root/.npm npm install --registry=${NPM_REGISTRY}
 COPY frontend/ ./
 
 ARG VITE_API_BASE=""

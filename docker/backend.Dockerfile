@@ -10,7 +10,9 @@ WORKDIR /srv/app
 ARG PIP_INDEX=https://pypi.org/simple
 
 COPY backend/requirements*.txt ./
-RUN pip install --no-cache-dir -i ${PIP_INDEX} $(for f in requirements*.txt; do echo -r "$f"; done)
+# pip 缓存挂载：弱网下断流重试/重复构建不从零下载；--retries 提高重试次数
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install --retries 10 --timeout 120 -i ${PIP_INDEX} $(for f in requirements*.txt; do echo -r "$f"; done)
 
 COPY backend/ ./
 
