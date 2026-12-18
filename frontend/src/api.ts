@@ -197,6 +197,11 @@ export async function askQaStream(
  * 3) GET /api/library/papers/{id}（约定里它下载原件；若返回 JSON 则视为无原件）。
  * 都拿不到返回 null，阅读器降级为解析文本视图。
  */
+/** PDF 原件直链（渐进式 Range 加载用）。 */
+export function paperPdfUrl(paperId: string): string {
+  return `${BASE}/api/library/papers/${paperId}/file`
+}
+
 export async function fetchPaperPdf(paperId: string): Promise<Uint8Array | null> {
   const cached = localPdfCache.get(paperId)
   if (cached) return new Uint8Array(await cached.arrayBuffer())

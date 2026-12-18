@@ -86,7 +86,7 @@ export default function ReaderPanel({ paper, parsed, jump, onJumpConsumed, onSel
     [totalPages],
   )
 
-  // 载入 PDF 原件：本会话缓存 → 后端文件接口 → 元数据接口；都拿不到降级文本视图
+  // 载入 PDF 原件：URL 渐进加载（边下载边解析，大文件首屏秒开）→ 整包（缓存/文件接口）回退 → 都拿不到降级文本视图
   useEffect(() => {
     let cancelled = false
     setPdfDoc(null)
@@ -94,9 +94,19 @@ export default function ReaderPanel({ paper, parsed, jump, onJumpConsumed, onSel
     setPageNo(1)
     if (!paper) return
     setPdfLoading(true)
-    api
-      .fetchPaperPdf(paper.paper_id)
-      .then(async (bytes) => {
+    ;(async () => {
+      try {
+        const doc = await pdf.loadDocumentFromUrl(api.paperPdfUrl(paper.paper_id))
+        if (cancelled) return
+        setPdfDoc(doc)
+        setMode('pdf')
+        setPdfLoading(false)
+        return
+      } catch {
+        /* 渐进加载失败（后端不支持 Range / 网络异常），回退整包加载 */
+      }
+      try {
+        const bytes = await api.fetchPaperPdf(paper.paper_id)
         if (cancelled) return
         if (!bytes) {
           setMode('text')
@@ -109,13 +119,13 @@ export default function ReaderPanel({ paper, parsed, jump, onJumpConsumed, onSel
         setPdfDoc(doc)
         setMode('pdf')
         setPdfLoading(false)
-      })
-      .catch((e: unknown) => {
+      } catch (e: unknown) {
         if (cancelled) return
         setMode('text')
         setPdfNote(`PDF 渲染失败：${e instanceof Error ? e.message : '未知错误'}，已切换解析文本视图`)
         setPdfLoading(false)
-      })
+      }
+    })()
     return () => {
       cancelled = true
     }

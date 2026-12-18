@@ -13,6 +13,18 @@ export async function loadDocument(bytes: Uint8Array): Promise<PDFDocumentProxy>
   return pdfjs.getDocument({ data: bytes.slice() }).promise
 }
 
+/** 按 URL 渐进式加载 PDF：pdf.js 流式拉取并边下载边解析，首屏不必等整包下载完，
+ *  大体积扫描件（几十 MB）也能秒开。服务端支持 Range（206）时可进一步分块按需拉取。
+ *  失败时调用方回退 loadDocument(bytes) 整包加载。 */
+export async function loadDocumentFromUrl(url: string): Promise<PDFDocumentProxy> {
+  return pdfjs.getDocument({
+    url,
+    disableAutoFetch: true,
+    disableStream: true,
+    rangeChunkSize: 262144,
+  }).promise
+}
+
 /** 渲染一页到 canvas（按 scale 光栅化）。 */
 export async function renderPageToCanvas(
   page: PDFPageProxy,
