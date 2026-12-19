@@ -42,7 +42,7 @@ export default function HelpView() {
       <Title level={5} className="help-section-title">演示路线（约 5 分钟）</Title>
       <Card size="small" className="help-route">
         <ol className="help-list">
-          <li><Text strong>文献库</Text>：查看 21 篇内置 NLP/LLM 经典文献，演示去重扫描与向量索引。</li>
+          <li><Text strong>文献库</Text>：查看 31 篇内置 NLP/LLM 经典文献，演示去重扫描与向量索引。</li>
           <li><Text strong>阅读器+翻译</Text>：选中英文段落划词翻译（流式）；整篇翻译生成中英对照，双向滚动同步。</li>
           <li><Text strong>AI 问答</Text>：提问"LoRA 相比全量微调的优势"，点击答案引用卡片跳回原文页。</li>
           <li><Text strong>检索推荐</Text>：检索 "attention is all you need"，一键入库；按论文推荐相关工作并赞踩。</li>
