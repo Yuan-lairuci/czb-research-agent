@@ -223,10 +223,12 @@ export async function fetchPaperPdf(paperId: string): Promise<Uint8Array | null>
 
 // ============ 通用错误辅助 ============
 
-/** 生成服务未配置/不可用（LLM 502）判定：UI 显示"模型服务未配置"占位。 */
+/** 生成服务未配置/不可用判定：UI 显示"模型服务未配置"占位。
+ *  仅按后端 LLM 报错文案判定（"生成服务不可用"等）——不按状态码全捕获，
+ *  避免检索/图谱等非 LLM 故障（503/502）被误报成"模型服务未配置"。 */
 export function isModelUnavailable(e: unknown): boolean {
   if (e instanceof ApiError) {
-    return e.status === 502 || /生成服务不可用|模型服务|LLM/i.test(e.message)
+    return /生成服务不可用|模型服务未配置|未配置大模型|LLM/i.test(e.message)
   }
   return false
 }

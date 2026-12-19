@@ -64,7 +64,7 @@ class S2Client:
         min_interval: float = 1.0,
         sleep_fn: Callable[[float], None] = time.sleep,
         max_retries: int = 2,
-        timeout: float = 30.0,
+        timeout: float = 10.0,
     ) -> None:
         self._client = client if client is not None else httpx.Client(timeout=timeout)
         self._owns_client = client is None

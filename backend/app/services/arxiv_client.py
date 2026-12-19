@@ -86,7 +86,7 @@ class ArxivClient:
     def __init__(
         self,
         client: httpx.Client | None = None,
-        timeout: float = 30.0,
+        timeout: float = 10.0,
     ) -> None:
         self._client = client if client is not None else httpx.Client(timeout=timeout)
         self._owns_client = client is None

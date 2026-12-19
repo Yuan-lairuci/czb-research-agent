@@ -15,6 +15,7 @@ import math
 import re
 import sqlite3
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -290,18 +291,24 @@ def search_merged(
     s2_client = s2 if s2 is not None else S2Client()
     arxiv_client = arxiv if arxiv is not None else ArxivClient()
 
-    s2_ok = True
-    arxiv_ok = True
-    s2_items: list[dict[str, Any]] = []
-    arxiv_items: list[dict[str, Any]] = []
-    try:
-        s2_items = s2_client.search(query, limit=limit)
-    except (S2Error, ArxivError, OSError, ValueError):
-        s2_ok = False
-    try:
-        arxiv_items = arxiv_client.search(query, max_results=limit)
-    except (ArxivError, OSError, ValueError):
-        arxiv_ok = False
+    def _try_s2() -> tuple[bool, list[dict[str, Any]]]:
+        try:
+            return True, s2_client.search(query, limit=limit)
+        except (S2Error, ArxivError, OSError, ValueError):
+            return False, []
+
+    def _try_arxiv() -> tuple[bool, list[dict[str, Any]]]:
+        try:
+            return True, arxiv_client.search(query, max_results=limit)
+        except (ArxivError, OSError, ValueError):
+            return False, []
+
+    # 双源并行：单源限速/超时时墙钟取 max 而非 sum，绝不串行叠加长等待
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        s2_fut = pool.submit(_try_s2)
+        arxiv_fut = pool.submit(_try_arxiv)
+        s2_ok, s2_items = s2_fut.result()
+        arxiv_ok, arxiv_items = arxiv_fut.result()
     if not s2_ok and not arxiv_ok:
         raise RuntimeError("both S2 and arXiv are unreachable")
 

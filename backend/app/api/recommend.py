@@ -61,20 +61,30 @@ def create_recommend_router(
     router = APIRouter()
 
     @router.post("/api/recommend/search", response_model=SearchResponse)
-    async def recommend_search(req: SearchRequest) -> SearchResponse:
-        """双源（S2+arXiv）合并检索；S2 不可达降级为 arxiv_only。"""
+    def recommend_search(req: SearchRequest) -> SearchResponse:
+        """双源（S2+arXiv）合并检索；S2 不可达降级为 arxiv_only。
+
+        同步端点（FastAPI 线程池执行）：外部检索含网络等待，不阻塞事件循环。
+        双源均不可达/限速时返回 503 与诚实文案（非 502，避免前端误判模型服务）。
+        """
         try:
             return search_merged(req.query, req.limit, s2=s2_client, arxiv=arxiv_client)
         except RuntimeError as exc:  # 双源均不可达
-            raise HTTPException(status_code=502, detail=str(exc)) from exc
+            raise HTTPException(
+                status_code=503,
+                detail="外部检索源（Semantic Scholar / arXiv）暂时不可用或限速，请稍后重试",
+            ) from exc
 
     @router.post("/api/recommend/fetch", response_model=FetchResponse)
-    async def recommend_fetch(req: FetchRequest) -> FetchResponse:
+    def recommend_fetch(req: FetchRequest) -> FetchResponse:
         """下载 arXiv PDF 并走模块一入库解析。"""
         try:
             return fetch_and_ingest(req.arxiv_id, arxiv=arxiv_client, data_dir=data_root)
         except ArxivError as exc:
-            raise HTTPException(status_code=502, detail=str(exc)) from exc
+            raise HTTPException(
+                status_code=503,
+                detail=f"arXiv 源暂时不可用或限速，请稍后重试（{str(exc)[:80]}）",
+            ) from exc
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
