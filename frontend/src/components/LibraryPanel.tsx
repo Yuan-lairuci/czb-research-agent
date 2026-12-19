@@ -160,6 +160,24 @@ export default function LibraryPanel({
 
   return (
     <aside className="panel panel-library">
+      <div className="demo-hero">
+        <div className="demo-hero-text">
+          <div className="demo-hero-tag">传智杯 · AI 大模型创新应用挑战赛</div>
+          <h2>「智领科研 · 意图驱动」全流程科研助手</h2>
+          <p>从文献管理、可信问答到引用图谱与写作辅助，一站式覆盖「读·问·找·析·写」科研全流程</p>
+          <div className="demo-hero-pills">
+            <span>Agent 多步编排</span>
+            <span>答案逐字溯源</span>
+            <span>细粒度解析 · 语义去重</span>
+            <span>引用图谱 · 未来工作验证</span>
+            <span>写作 Copilot</span>
+            <span>Docker 一键复现</span>
+          </div>
+        </div>
+        <div className="demo-hero-media">
+          <video src="/demo-loop.mp4" autoPlay loop muted playsInline />
+        </div>
+      </div>
       <div className="panel-head">
         <h2 className="panel-title">文献库</h2>
         <span className="panel-count">{papers.length} 篇</span>

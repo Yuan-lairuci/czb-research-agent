@@ -29,26 +29,6 @@ const theme = {
   },
 }
 
-/** 首页 hero 横幅：产品定位 + 能力标签（仅文献库首页） */
-function HeroBanner() {
-  return (
-    <div className="hero">
-      <div className="hero-text">
-        <div className="hero-title">「智领科研 · 意图驱动」全流程科研助手</div>
-        <div className="hero-sub">
-          文献解析 · 语义去重 · 可信问答 · 双语阅读 · 引用图谱 · 写作辅助 —— 覆盖调研、阅读到写作的完整科研工作流
-        </div>
-      </div>
-      <div className="hero-chips">
-        <span className="hero-chip">Agent 多步编排</span>
-        <span className="hero-chip">答案逐字溯源</span>
-        <span className="hero-chip">Docker 一键复现</span>
-        <span className="hero-chip">公网在线演示</span>
-      </div>
-    </div>
-  )
-}
-
 /** 从 hash 读取当前视图：#/library #/reader #/qa #/recommend #/graph #/writing #/help */
 function currentView(): ViewKey {
   const h = window.location.hash.replace(/^#\/?/, '')
@@ -160,7 +140,6 @@ function Workspace() {
       <div className="views">
         {view === 'library' && (
           <div className="view view-library">
-            <HeroBanner />
             <LibraryPanel
               papers={papers}
               selectedId={selectedId}
