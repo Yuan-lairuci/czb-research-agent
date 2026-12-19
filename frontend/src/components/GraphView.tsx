@@ -4,6 +4,7 @@ import * as echarts from 'echarts'
 import * as api from '../api'
 import { splitByCitations } from '../citations'
 import { ErrorNotice } from './ModelNotice'
+import { downloadDataUrl, downloadText } from '../export'
 import type {
   CitationGraph,
   CitationRef,
@@ -29,6 +30,22 @@ const STATUS_TEXT: Record<string, string> = {
   partially: '部分解决',
 }
 
+/** 综述 → Markdown 导出文本（正文+引用映射） */
+function reviewToMarkdown(review: ReviewResponse): string {
+  const lines: string[] = ['# AI 综述' + (review.topic ? '：' + review.topic : ''), '']
+  for (const sec of review.sections) {
+    lines.push('## ' + sec.heading, '', sec.content, '')
+  }
+  if (review.dropped_citations.length > 0) {
+    lines.push('## 未采信引用', '', review.dropped_citations.join('；'), '')
+  }
+  if (review.citation_map.length > 0) {
+    lines.push('## 引用文献', '')
+    for (const c of review.citation_map) lines.push('- [' + c.n + '] ' + c.title + (c.paper_id ? '（' + c.paper_id + '）' : ''))
+  }
+  return lines.join('\n')
+}
+
 /** 引用图谱 + 综述视图：构建→分析→ECharts 力导向图→综述引用回看→未来工作时间线 */
 export default function GraphView({ papers }: Props) {
   const [pickIds, setPickIds] = useState<string[]>([])
@@ -42,6 +59,7 @@ export default function GraphView({ papers }: Props) {
   const [error, setError] = useState<unknown>(null)
   const chartRef = useRef<HTMLDivElement>(null)
   const chartObj = useRef<echarts.ECharts | null>(null)
+  const focusRef = useRef<string | null>(null)
 
   const metricMap = useMemo(() => {
     const map: Record<string, NodeMetrics> = {}
@@ -106,6 +124,17 @@ export default function GraphView({ papers }: Props) {
     }
   }, [graph])
 
+  const exportGraphPng = useCallback(() => {
+    const chart = chartObj.current
+    if (!chart) return
+    downloadDataUrl('引用图谱.png', chart.getDataURL({ pixelRatio: 2, backgroundColor: '#fff' }))
+  }, [])
+
+  const exportReview = useCallback(() => {
+    if (!review) return
+    downloadText('AI综述.md', reviewToMarkdown(review))
+  }, [review])
+
   // —— ECharts 力导向图：节点大小=PageRank，双色=基石/边缘，hover 指标，点击选中 ——
   useEffect(() => {
     const el = chartRef.current
@@ -126,6 +155,7 @@ export default function GraphView({ papers }: Props) {
         metrics: m,
       }
     })
+    const baseEdges = graph.edges.map((e) => ({ source: e.source, target: e.target }))
     const option: echarts.EChartsOption = {
       tooltip: {
         formatter: (p: unknown) => {
@@ -150,15 +180,53 @@ export default function GraphView({ papers }: Props) {
           lineStyle: { color: '#94a3b8', width: 1.2, curveness: 0.12, opacity: 0.8 },
           categories: [{ name: '基石论文' }, { name: '边缘衍生论文' }],
           data,
-          edges: graph.edges.map((e) => ({ source: e.source, target: e.target })),
+          edges: baseEdges,
         },
       ],
     }
     chart.setOption(option)
+    // 点击节点：高亮邻接、淡化无关；再点同节点或点空白还原
+    const applyFocus = (focusId: string | null) => {
+      if (!focusId) {
+        chart.setOption({ series: [{ data, edges: baseEdges }] })
+        return
+      }
+      const adj = new Set<string>([focusId])
+      for (const e of baseEdges) {
+        if (e.source === focusId) adj.add(e.target)
+        if (e.target === focusId) adj.add(e.source)
+      }
+      chart.setOption({
+        series: [
+          {
+            data: data.map((d) => ({
+              ...d,
+              itemStyle: { ...d.itemStyle, opacity: adj.has(d.id) ? 1 : 0.12 },
+            })),
+            edges: baseEdges.map((e) => {
+              const linked = e.source === focusId || e.target === focusId
+              return {
+                ...e,
+                lineStyle: linked
+                  ? { color: '#2563eb', width: 2, curveness: 0.12, opacity: 0.95 }
+                  : { color: '#94a3b8', width: 1, curveness: 0.12, opacity: 0.06 },
+              }
+            }),
+          },
+        ],
+      })
+    }
     chart.on('click', (params) => {
       const p = params as { dataType?: string; data?: { id?: string } }
       if (p.dataType === 'node' && p.data?.id) {
-        setSelected(metricMap[p.data.id] ?? null)
+        const id = p.data.id
+        focusRef.current = focusRef.current === id ? null : id
+        setSelected(focusRef.current ? (metricMap[id] ?? null) : null)
+        applyFocus(focusRef.current)
+      } else if (focusRef.current) {
+        focusRef.current = null
+        setSelected(null)
+        applyFocus(null)
       }
     })
     return () => {
@@ -204,6 +272,12 @@ export default function GraphView({ papers }: Props) {
           <Button disabled={!graph} loading={busy === 'future'} onClick={() => void runFuture()}>
             未来工作
           </Button>
+          <Button disabled={!graph} onClick={exportGraphPng}>
+            导出图谱 PNG
+          </Button>
+          <Button disabled={!review} onClick={exportReview}>
+            导出综述 MD
+          </Button>
         </Space>
         {error ? <ErrorNotice error={error} /> : null}
         {!graph ? (
@@ -213,7 +287,7 @@ export default function GraphView({ papers }: Props) {
             <div className="graph-chart-wrap">
               <div className="graph-chart" ref={chartRef} />
               <div className="graph-legend-note">
-                节点大小 = PageRank · 蓝色 = 基石论文 · 橙色 = 边缘衍生论文 · 点击节点查看指标
+                节点大小 = PageRank · 蓝色 = 基石论文 · 橙色 = 边缘衍生论文 · 点击节点高亮关联边并看指标（再点/点空白取消）
               </div>
             </div>
             <aside className="graph-side">

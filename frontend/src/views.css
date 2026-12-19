@@ -444,8 +444,9 @@
 .graph-chart {
   height: 520px;
   border: 1px solid #e2e8f0;
-  border-radius: 8px;
+  border-radius: 14px;
   background: #ffffff;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.06);
 }
 .graph-legend-note {
   margin-top: 6px;
@@ -504,6 +505,9 @@
 }
 .review-section h4 {
   margin: 12px 0 6px;
+  padding-left: 10px;
+  border-left: 3px solid #2563eb;
+  border-radius: 2px;
   font-size: 14px;
   color: #1e3a8a;
 }
@@ -535,9 +539,14 @@
   gap: 10px;
   padding: 10px 12px;
   border: 1px solid #e2e8f0;
-  border-radius: 8px;
+  border-radius: 12px;
   background: #ffffff;
   border-left: 3px solid #2563eb;
+  transition: box-shadow 0.15s, transform 0.15s;
+}
+.fw-item:hover {
+  box-shadow: 0 8px 20px rgba(37, 99, 235, 0.08);
+  transform: translateY(-1px);
 }
 .fw-body {
   flex: 1;

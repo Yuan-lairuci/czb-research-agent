@@ -3,6 +3,7 @@ import { Button, Empty, Input, InputNumber, Segmented, Select, Space, Tag, messa
 import * as echarts from 'echarts'
 import * as api from '../api'
 import { ErrorNotice } from './ModelNotice'
+import { downloadDataUrl, downloadText } from '../export'
 import type {
   ChartResponse,
   ChartType,
@@ -158,6 +159,29 @@ export default function WritingView() {
     }
   }, [zhText])
 
+  const exportOutline = useCallback(() => {
+    if (!outline) return
+    const lines: string[] = ['# 研究大纲', '']
+    outline.sections.forEach((sec, i) => {
+      lines.push('## ' + (i + 1) + '. ' + sec.title, '')
+      for (const p of sec.points) lines.push('- ' + p)
+      lines.push('')
+    })
+    downloadText('研究大纲.md', lines.join('\n'))
+  }, [outline])
+
+  const exportRefs = useCallback(() => {
+    if (!refs) return
+    const text = refs.references.map((r, i) => '[' + (i + 1) + '] ' + r.formatted).join('\n')
+    downloadText('参考文献.txt', text + '\n')
+  }, [refs])
+
+  const exportChartPng = useCallback(() => {
+    const chart = chartObj.current
+    if (!chart) return
+    downloadDataUrl('数据图表.png', chart.getDataURL({ pixelRatio: 2, backgroundColor: '#fff' }))
+  }, [])
+
   const copyText = useCallback(async (text: string) => {
     try {
       await navigator.clipboard.writeText(text)
@@ -181,6 +205,7 @@ export default function WritingView() {
           <Button type="primary" loading={outlineBusy} disabled={!idea.trim()} onClick={() => void runOutline()}>
             生成六段式大纲
           </Button>
+          {outline && <Button onClick={exportOutline}>导出 Markdown</Button>}
         </Space>
         {outlineErr ? <ErrorNotice error={outlineErr} /> : null}
         {outline && (
@@ -224,6 +249,11 @@ export default function WritingView() {
               {refs.sources_used.map((s) => (
                 <Tag key={s} color="cyan">{s}</Tag>
               ))}
+              {refs.references.length > 0 && (
+                <Button size="small" onClick={exportRefs}>
+                  导出参考文献
+                </Button>
+              )}
             </div>
             <div className="refs-columns">
               <div className="refs-col refs-verified">
@@ -327,7 +357,12 @@ export default function WritingView() {
         {chart && (
           <div className="chart-result">
             <div className="chart-canvas" ref={chartElRef} />
-            <div className="chart-caption">Figure Caption：{chart.caption}</div>
+            <div className="chart-caption">
+              Figure Caption：{chart.caption}
+              <Button size="small" style={{ marginLeft: 8 }} onClick={exportChartPng}>
+                导出 PNG
+              </Button>
+            </div>
           </div>
         )}
       </section>
