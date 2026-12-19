@@ -15,7 +15,7 @@
 | AI 问答 | Agent 工作流编排（LLM 规划→工具路由：RAG/引用图谱/文献引用/外部检索，思考轨迹可视化）、混合检索（BM25 稀疏 + 稠密向量加权 RRF 融合）、Token 级流式输出（SSE）、多轮对话记忆、逐条出处溯源（页码+原文引文+置信度）、导出 Markdown |
 | 检索推荐 | 多源文献检索、引用含金量筛选、一键入库、arXiv 追踪、GitHub 开源复现性发现（徽章+推荐加分） |
 | 引用图谱 | PageRank/中心性挖掘基石节点、引用关系图谱、Future Work 去重归纳、点击节点高亮邻接+指标解读、图谱 PNG/综述 MD 一键导出 |
-| 写作 Copilot | 语言润色、TikZ/Graphviz/Mermaid/Matplotlib 图表生成、CSV→图表、Figure Caption 生成、大纲/参考文献/图表一键导出 |
+| 写作 Copilot | 语言润色、TikZ/Graphviz/Mermaid/Matplotlib 图表生成、CSV→图表、Figure Caption 生成、大纲/参考文献/图表一键导出、受限 Python 沙箱执行（禁网+降权+资源限额） |
 
 ## 架构
 
@@ -122,7 +122,7 @@ czb_research_agent/
 cd backend && python -m pytest tests/ -q
 ```
 
-29 个测试文件 / 151 个测试用例，核心契约：RAG 问答溯源、Agent 规划与工具路由、混合检索融合、翻译引擎（空块跳 LLM/缓存/补译）、PDF 解析与 OCR 兜底、语义去重、版本差异。
+31 个测试文件 / 169 个测试用例，核心契约：RAG 问答溯源、Agent 规划与工具路由、混合检索融合、翻译引擎（空块跳 LLM/缓存/补译）、PDF 解析与 OCR 兜底、语义去重、版本差异。
 
 ## 实测记录（docs/）
 
