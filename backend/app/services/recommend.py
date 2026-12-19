@@ -30,6 +30,7 @@ from app.models.recommend_models import (
     SearchResponse,
 )
 from app.services.arxiv_client import ArxivClient, ArxivError, parse_version
+from app.services.github_repro import enrich_candidates, enrich_payloads
 from app.services.s2_client import S2Client, S2Error
 
 # ---------------------------------------------------------------------------
@@ -339,6 +340,8 @@ def search_merged(
             merged[key] = cand
 
     results = list(merged.values())
+    # GitHub 开源复现性信号：预算内主动发现代码仓库，回填 github_url（前端徽章/推荐加分）
+    enrich_candidates(results)
     if not s2_ok:
         for cand in results:
             cand.source = "arxiv_only"
@@ -493,6 +496,9 @@ def recommend_by_paper(
             )
             if key not in merged:
                 merged[key] = (payload, relation)
+
+    # GitHub 开源复现性信号：为候选发现代码仓库，score_entry 的 GitHub 加分随之生效
+    enrich_payloads([p for p, _ in merged.values()])
 
     recommendations: list[Recommendation] = []
     for payload, relation in merged.values():

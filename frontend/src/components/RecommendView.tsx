@@ -183,7 +183,11 @@ export default function RecommendView({ papers }: Props) {
                           <Tag color="volcano">高影响被引 {c.influential_citation_count}</Tag>
                         )}
                         <Tag color={c.source === 'arxiv_only' ? 'default' : 'cyan'}>{c.source}</Tag>
-                        {c.github_url && <Tag color="purple">GitHub</Tag>}
+                        {c.github_url && (
+                          <a href={c.github_url} target="_blank" rel="noreferrer">
+                            <Tag color="purple" style={{ cursor: 'pointer' }}>开源复现 · GitHub</Tag>
+                          </a>
+                        )}
                       </div>
                       {c.abstract && <div className="rec-card-abstract">{c.abstract}</div>}
                       <div className="rec-card-actions">
@@ -265,6 +269,11 @@ export default function RecommendView({ papers }: Props) {
                       <Tag color={r.relation === 'reference' ? 'geekblue' : 'magenta'}>{r.relation === 'reference' ? '参考文献' : '施引文献'}</Tag>
                       {r.year && <Tag>{r.year}</Tag>}
                       {typeof r.citation_count === 'number' && <Tag color="gold">被引 {r.citation_count}</Tag>}
+                      {r.github_url && (
+                        <a href={r.github_url} target="_blank" rel="noreferrer">
+                          <Tag color="purple" style={{ cursor: 'pointer' }}>开源复现 · GitHub</Tag>
+                        </a>
+                      )}
                     </div>
                     {r.reasons.length > 0 && (
                       <ul className="rec-reasons">
