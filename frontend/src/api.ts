@@ -489,3 +489,12 @@ export function writingZh2En(text: string): Promise<Zh2EnResponse> {
   })
 }
 
+
+/** 受限 Python 沙箱执行（/api/execute/run）。 */
+export function executePython(code: string): Promise<import('./types').ExecResponse> {
+  return request<import('./types').ExecResponse>('/api/execute/run', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code }),
+  })
+}

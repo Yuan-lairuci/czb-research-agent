@@ -425,3 +425,12 @@ export interface Zh2EnResponse {
   engine: string
 }
 
+
+export interface ExecResponse {
+  stdout: string
+  stderr: string
+  exit_code: number
+  timed_out: boolean
+  duration_ms: number
+  isolation: string
+}

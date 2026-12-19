@@ -5,6 +5,7 @@ import * as api from '../api'
 import { ErrorNotice } from './ModelNotice'
 import { downloadDataUrl, downloadText } from '../export'
 import type {
+  ExecResponse,
   ChartResponse,
   ChartType,
   DiagramKind,
@@ -32,6 +33,22 @@ const KIND_OPTIONS = [
 ]
 
 /** 写作 Copilot 视图：大纲 / 参考文献核验分栏 / 图表代码 / 图表渲染 / 中译英润色 */
+const SAMPLE_CODE = [
+  'import csv, io, statistics',
+  '',
+  'data = """month,accuracy',
+  '1,0.72',
+  '2,0.81',
+  '3,0.86',
+  '4,0.89"""',
+  'rows = list(csv.DictReader(io.StringIO(data)))',
+  'acc = [float(r["accuracy"]) for r in rows]',
+  'print("样本数:", len(acc))',
+  'print("均值:", round(statistics.mean(acc), 4))',
+  'print("最佳:", max(acc))',
+  'print("增长趋势:", "上升" if acc[-1] > acc[0] else "下降")',
+].join('\n')
+
 export default function WritingView() {
   // —— 研究大纲 ——
   const [idea, setIdea] = useState('')
@@ -61,6 +78,10 @@ export default function WritingView() {
   const [chart, setChart] = useState<ChartResponse | null>(null)
   const [chartBusy, setChartBusy] = useState(false)
   const [chartErr, setChartErr] = useState<unknown>(null)
+  const [execCode, setExecCode] = useState(SAMPLE_CODE)
+  const [execResult, setExecResult] = useState<ExecResponse | null>(null)
+  const [execBusy, setExecBusy] = useState(false)
+  const [execErr, setExecErr] = useState<unknown>(null)
   const chartElRef = useRef<HTMLDivElement>(null)
   const chartObj = useRef<echarts.ECharts | null>(null)
 
@@ -181,6 +202,19 @@ export default function WritingView() {
     if (!chart) return
     downloadDataUrl('数据图表.png', chart.getDataURL({ pixelRatio: 2, backgroundColor: '#fff' }))
   }, [])
+
+  const runExec = useCallback(async () => {
+    setExecBusy(true)
+    setExecErr(null)
+    setExecResult(null)
+    try {
+      setExecResult(await api.executePython(execCode))
+    } catch (e) {
+      setExecErr(e)
+    } finally {
+      setExecBusy(false)
+    }
+  }, [execCode])
 
   const copyText = useCallback(async (text: string) => {
     try {
@@ -363,6 +397,34 @@ export default function WritingView() {
                 导出 PNG
               </Button>
             </div>
+          </div>
+        )}
+      </section>
+
+      <section className="view-section">
+        <h3 className="section-title">Python 代码执行（受限沙箱）</h3>
+        <Input.TextArea
+          rows={5}
+          value={execCode}
+          placeholder="输入 Python 代码（标准库可用），在受限沙箱中执行"
+          onChange={(e) => setExecCode(e.target.value)}
+          className="exec-code"
+        />
+        <Space className="writing-actions">
+          <Button type="primary" loading={execBusy} disabled={!execCode.trim()} onClick={() => void runExec()}>
+            运行代码
+          </Button>
+          <Button onClick={() => setExecCode(SAMPLE_CODE)}>加载示例</Button>
+          {execResult && <Button onClick={() => void copyText(execResult.stdout)}>复制输出</Button>}
+        </Space>
+        {execErr ? <ErrorNotice error={execErr} /> : null}
+        {execResult && (
+          <div className="exec-result">
+            <div className="exec-meta">
+              {execResult.timed_out ? '已超时强杀' : '退出码 ' + execResult.exit_code} · 耗时 {execResult.duration_ms} ms · 隔离级别 {execResult.isolation}
+            </div>
+            {execResult.stdout && <pre className="exec-out">{execResult.stdout}</pre>}
+            {execResult.stderr && <pre className="exec-out exec-err">{execResult.stderr}</pre>}
           </div>
         )}
       </section>

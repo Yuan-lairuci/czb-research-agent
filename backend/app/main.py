@@ -4,6 +4,7 @@ from __future__ import annotations
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api.execute import router as execute_router
 from app.api.graph import router as graph_router
 from app.api.pdf_library import router as pdf_library_router
 from app.api.qa import router as qa_router
@@ -30,3 +31,4 @@ app.include_router(translate_router)
 app.include_router(writing_router)
 app.include_router(graph_router)
 app.include_router(recommend_router)
+app.include_router(execute_router)
