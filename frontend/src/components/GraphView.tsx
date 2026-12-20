@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Alert, Badge, Button, Empty, Modal, Select, Space, Tag } from 'antd'
+import { Alert, Badge, Button, Empty, Modal, Select, Space, Spin, Tag } from 'antd'
+import EmptyHero from './EmptyHero'
 import * as echarts from 'echarts'
 import * as api from '../api'
 import { splitByCitations } from '../citations'
@@ -134,6 +135,14 @@ export default function GraphView({ papers }: Props) {
     if (!review) return
     downloadText('AI综述.md', reviewToMarkdown(review))
   }, [review])
+
+  // 进入页面自动构建一次全馆藏图谱，评审/演示进来就有内容
+  const autoTried = useRef(false)
+  useEffect(() => {
+    if (autoTried.current || papers.length === 0 || graph) return
+    autoTried.current = true
+    void runBuild()
+  }, [papers, graph, runBuild])
 
   // —— ECharts 力导向图：节点大小=PageRank，双色=基石/边缘，hover 指标，点击选中 ——
   useEffect(() => {
@@ -281,7 +290,20 @@ export default function GraphView({ papers }: Props) {
         </Space>
         {error ? <ErrorNotice error={error} /> : null}
         {!graph ? (
-          <Empty className="graph-empty" description="点击「构建图谱」从文献库引用关系生成知识图谱" />
+          busy === 'build' ? (
+            <div className="graph-empty"><Spin tip="正在构建图谱…" /></div>
+          ) : (
+            <EmptyHero
+              icon={<span>🕸️</span>}
+              title="引用图谱 · 领域脉络一图纵览"
+              desc="从馆藏文献的参考文献关系构建知识图谱：节点大小 = PageRank 影响力，蓝色 = 基石论文，橙色 = 边缘衍生；可一键生成 AI 综述与未来工作时间线。"
+            >
+              <Button type="primary" onClick={() => void runBuild()}>
+                构建全馆藏图谱
+              </Button>
+              <div className="empty-hero-hint">上方可选择指定参与建图的文献，留空 = 全部馆藏</div>
+            </EmptyHero>
+          )
         ) : (
           <div className="graph-body">
             <div className="graph-chart-wrap">

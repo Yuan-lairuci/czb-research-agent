@@ -44,6 +44,8 @@ const TOOL_LABELS: Record<string, string> = {
 const REFUSAL = '资料中未找到'
 const THREAD_KEY = 'czb-qa-thread'
 
+import EmptyHero from './EmptyHero'
+
 const EXAMPLES = [
   '这篇论文提出了什么架构？',
   '实验部分的主要指标和结果是什么？',
@@ -224,25 +226,21 @@ export default function QaPanel({ papers, selectedId, indexInfo, onJump }: Props
 
       <div className="qa-thread">
         {turns.length === 0 && (
-          <Empty description="针对文献提问" image={Empty.PRESENTED_IMAGE_SIMPLE}>
-            <span className="empty-hint">
-              {totalChunks === 0
-                ? '请先在左侧文献库点击「建索引」，再开始提问'
-                : '回答附带溯源卡片，点击可跳回原文页；可连续追问，自动记住上文'}
-            </span>
-            <div style={{ marginTop: 12 }}>
-              {EXAMPLES.map((ex) => (
-                <Button
-                  key={ex}
-                  size="small"
-                  style={{ margin: '0 4px 4px 0' }}
-                  onClick={() => setQuestion(ex)}
-                >
-                  {ex}
-                </Button>
-              ))}
-            </div>
-          </Empty>
+          <EmptyHero
+            icon={<span>💬</span>}
+            title={totalChunks === 0 ? '先建索引，再开始 AI 问答' : '针对文献提问'}
+            desc={
+              totalChunks === 0
+                ? '请先在左侧文献库点击「建索引」，为文献建立可检索的段落索引，再回来提问。'
+                : '回答附带逐句溯源卡片，点击可跳回原文页且对话不丢失；支持连续追问，自动记住上文。'
+            }
+          >
+            {EXAMPLES.map((ex) => (
+              <button key={ex} className="empty-hero-chip" onClick={() => setQuestion(ex)}>
+                {ex}
+              </button>
+            ))}
+          </EmptyHero>
         )}
         {turns.map((turn) => (
           <div key={turn.id} className="qa-turn">

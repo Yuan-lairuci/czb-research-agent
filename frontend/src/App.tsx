@@ -162,6 +162,8 @@ function Workspace() {
         {view === 'reader' && (
           <div className="view view-reader">
             <ReaderPanel
+              papers={papers}
+              onOpenPaper={setSelectedId}
               paper={selectedPaper}
               parsed={parsed}
               jump={jump}

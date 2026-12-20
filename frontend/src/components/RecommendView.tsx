@@ -1,5 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Alert, Button, Empty, Input, InputNumber, Select, Space, Tag } from 'antd'
+import EmptyHero from './EmptyHero'
+
+const TOPICS = [
+  'large language model reasoning',
+  'retrieval augmented generation',
+  'AI agent planning and tool use',
+  'multimodal large model',
+  'diffusion generative model',
+  'knowledge graph reasoning',
+]
+
 import * as api from '../api'
 import { ErrorNotice } from './ModelNotice'
 import type {
@@ -59,8 +70,8 @@ export default function RecommendView({ papers }: Props) {
     void refreshTracks()
   }, [refreshTracks])
 
-  const runSearch = useCallback(async () => {
-    const q = query.trim()
+  const runSearch = useCallback(async (override?: string) => {
+    const q = (override ?? query).trim()
     if (!q) return
     setSearching(true)
     setSearchErr(null)
@@ -176,6 +187,24 @@ export default function RecommendView({ papers }: Props) {
           </Button>
         </Space.Compact>
         {searchErr ? <ErrorNotice error={searchErr} /> : null}
+        {!searchRes && !searching && !searchErr && (
+          <EmptyHero
+            icon={<span>🔍</span>}
+            title="学术检索 · 双源聚合"
+            desc="输入研究主题关键词，同时检索 Semantic Scholar 与 arXiv，展示被引量与开源复现链接；看中的论文可一键入库，自动解析标题、正文与参考文献。"
+          >
+            {TOPICS.map((t) => (
+              <button
+                key={t}
+                className="empty-hero-chip"
+                onClick={() => { setQuery(t); void runSearch(t) }}
+              >
+                {t}
+              </button>
+            ))}
+            <div className="empty-hero-hint">点击主题直接检索，也可以在上方输入框输入任意关键词</div>
+          </EmptyHero>
+        )}
         {searchRes && (
           <>
             <div className="rec-meta">

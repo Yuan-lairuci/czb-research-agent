@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Button, Empty, Input, Segmented, Spin, Tabs } from 'antd'
+import EmptyHero from './EmptyHero'
 import * as api from '../api'
 import * as pdf from '../pdf'
 import { buildCitationIndex, splitByCitations } from '../citations'
@@ -8,6 +9,8 @@ import type { PDFDocumentProxy } from 'pdfjs-dist'
 
 interface Props {
   paper: PaperInfo | null
+  papers?: PaperInfo[]
+  onOpenPaper?: (id: string) => void
   parsed: ParsedContract | null
   jump: JumpRequest | null
   onJumpConsumed: () => void
@@ -48,7 +51,7 @@ function wrapLayerCitations(container: HTMLElement, onRefClick: (n: number) => v
 }
 
 /** 中栏·PDF 阅读器：pdfjs 渲染 / 页导航 / 标题树 / 引用双向联动 */
-export default function ReaderPanel({ paper, parsed, jump, onJumpConsumed, onSelectText }: Props) {
+export default function ReaderPanel({ paper, papers, onOpenPaper, parsed, jump, onJumpConsumed, onSelectText }: Props) {
   const [pdfDoc, setPdfDoc] = useState<PDFDocumentProxy | null>(null)
   const [pdfLoading, setPdfLoading] = useState(false)
   const [pdfNote, setPdfNote] = useState<string | null>(null)
@@ -211,12 +214,23 @@ export default function ReaderPanel({ paper, parsed, jump, onJumpConsumed, onSel
   )
 
   if (!paper) {
+    const recent = (papers ?? []).slice(0, 6)
     return (
       <main className="panel panel-reader">
         <div className="reader-empty">
-          <Empty description="尚未选择文献">
-            <span className="empty-hint">从左侧文献库选择一篇文献，或上传 PDF 开始阅读</span>
-          </Empty>
+          <EmptyHero
+            icon={<span>📖</span>}
+            title="文献阅读器"
+            desc="选中文献进入 PDF 原版 / 文本双视图阅读，划词即时中英对照翻译，参考文献可点击跳转；从 AI 问答点溯源卡也会回到这里的原文页。"
+          >
+            {recent.length > 0 && <div className="empty-hero-hint">快速开始 · 最近入库</div>}
+            {recent.map((p) => (
+              <button key={p.paper_id} className="empty-hero-chip" onClick={() => onOpenPaper?.(p.paper_id)}>
+                {p.title || p.source_filename}
+              </button>
+            ))}
+            <div className="empty-hero-hint">也可以在左侧文献库上传 PDF，解析后自动生成标题与参考文献</div>
+          </EmptyHero>
         </div>
       </main>
     )
