@@ -27,6 +27,9 @@ from app.models.graph_models import (
     ReviewRequest,
     ReviewResponse,
 )
+import hashlib
+import json
+
 from app.services import future_work as future_work_service
 from app.services import graph_build, graph_metrics, review_gen
 from app.services.chat_service import chat_service
@@ -69,6 +72,24 @@ def create_graph_router(data_dir: Path | str | None = None) -> APIRouter:
         except ParsedPaperNotFoundError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
+    def _dump(model: Any) -> dict[str, Any]:
+        return model.model_dump() if hasattr(model, "model_dump") else model.dict()
+
+    def _cache_read(path: Path, model_cls: Any) -> Any | None:
+        """读结果缓存；损坏或缺失返回 None（重新生成）。"""
+        if not path.exists():
+            return None
+        try:
+            return model_cls(**json.loads(path.read_text(encoding="utf-8")))
+        except Exception:
+            return None
+
+    def _cache_write(path: Path, model: Any) -> None:
+        try:
+            path.write_text(json.dumps(_dump(model), ensure_ascii=False), encoding="utf-8")
+        except Exception:
+            pass
+
     @router.post("/build", response_model=GraphBuildResponse)
     def build(req: GraphBuildRequest) -> GraphBuildResponse:
         """建局域引用图（paper_ids 缺省 = 库内全部论文）。"""
@@ -86,21 +107,33 @@ def create_graph_router(data_dir: Path | str | None = None) -> APIRouter:
 
     @router.post("/analyze", response_model=GraphAnalyzeResponse)
     async def analyze(req: AnalyzeRequest) -> GraphAnalyzeResponse:
-        """PageRank / degree / betweenness + 分类 + 解读，并把指标写回图文件。"""
+        """PageRank / degree / betweenness + 分类 + 解读，并把指标写回图文件（结果按 graph_id 缓存）。"""
+        cache = graphs_dir / f"{req.graph_id}.analyze.json"
+        cached = _cache_read(cache, GraphAnalyzeResponse)
+        if cached is not None:
+            return cached
         graph = _load_graph(req.graph_id)
         result = await graph_metrics.analyze_graph(graph, llm=get_llm())
         graph.metrics = list(result.metrics)
         graph_build.save_graph(graphs_dir, graph)
+        _cache_write(cache, result)
         return result
 
     @router.post("/review", response_model=ReviewResponse)
     async def review(req: ReviewRequest) -> ReviewResponse:
-        """生成学术综述（抗幻觉：越界 [n] 剔除并标注）。"""
+        """生成学术综述（抗幻觉：越界 [n] 剔除并标注；结果按 graph_id+topic 缓存）。"""
+        key = hashlib.sha256((req.topic or "").encode("utf-8")).hexdigest()[:8]
+        cache = graphs_dir / f"{req.graph_id}.review.{key}.json"
+        cached = _cache_read(cache, ReviewResponse)
+        if cached is not None:
+            return cached
         graph = _load_graph(req.graph_id)
         contracts = _load_contracts(graph)
-        return await review_gen.generate_review(
+        result = await review_gen.generate_review(
             graph, contracts, topic=req.topic, llm=get_llm()
         )
+        _cache_write(cache, result)
+        return result
 
     @router.post("/future-work", response_model=FutureWorkResponse)
     def future_work(req: FutureWorkRequest) -> FutureWorkResponse:

@@ -132,6 +132,25 @@ export default function TranslationPanel({ paper, parsed, selection }: Props) {
     [paper, direction],
   )
 
+  // 打开文献即加载翻译进度；未译完自动补译整篇——评审进来就有中英对照
+  const autoFillTried = useRef<string | null>(null)
+  useEffect(() => {
+    if (!paper) return
+    const pid = paper.paper_id
+    if (autoFillTried.current === pid) return
+    autoFillTried.current = pid
+    void (async () => {
+      try {
+        const snap = await api.translatePaper(pid, direction, false)
+        setPt(snap)
+        if (!snap.done && snap.translated_pages < snap.total_pages) void runPaperTranslate(true)
+      } catch (e) {
+        if (!api.isModelUnavailable(e)) setPtError(e)
+      }
+    })()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paper?.paper_id])
+
   // 组件卸载时停掉轮询
   useEffect(
     () => () => {

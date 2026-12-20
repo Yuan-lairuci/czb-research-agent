@@ -87,6 +87,16 @@ function Workspace() {
       .catch(() => undefined) // 索引状态非关键路径，失败静默
   }, [refreshList])
 
+  // 演示默认态：首次拿到文献列表即自动打开一篇，评审进来阅读器就有内容
+  const autoOpenTried = useRef(false)
+  useEffect(() => {
+    if (autoOpenTried.current || papers.length === 0 || selectedId) return
+    autoOpenTried.current = true
+    const demo =
+      papers.find((p) => (p.title ?? '').toLowerCase().includes('attention is all you need')) ?? papers[0]
+    setSelectedId(demo.paper_id)
+  }, [papers, selectedId])
+
   // 选中文献变化时加载解析契约（标题树/引用联动/翻译对照数据源）
   useEffect(() => {
     if (!selectedId) {

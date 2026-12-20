@@ -125,3 +125,43 @@ def test_api_404_and_subset(tmp_path):
     resp = client.post("/api/graph/build", json={"paper_ids": ["b1"]})
     assert resp.status_code == 200
     assert resp.json()["num_nodes"] == 1 and resp.json()["num_edges"] == 0
+
+
+class CountingChat:
+    """计数 chat stub：验证结果缓存命中后 LLM 不再被触达。"""
+
+    def __init__(self, answer: str) -> None:
+        self.answer = answer
+        self.calls = 0
+
+    async def chat(self, messages: list[dict[str, str]], **kwargs: Any) -> str:
+        self.calls += 1
+        return self.answer
+
+
+def test_review_and_analyze_cached(tmp_path):
+    """review/analyze 结果按 graph_id 缓存：第二次调用零 LLM 开销。"""
+    llm = CountingChat("综述正文 [1]。")
+    set_llm(llm)
+    try:
+        client = build_client(tmp_path)
+        body = client.post("/api/graph/build", json={}).json()
+
+        r1 = client.post("/api/graph/review", json={"graph_id": body["graph_id"]})
+        assert r1.status_code == 200
+        first_calls = llm.calls
+        assert first_calls >= 1
+
+        r2 = client.post("/api/graph/review", json={"graph_id": body["graph_id"]})
+        assert r2.status_code == 200
+        assert r2.json() == r1.json()
+        assert llm.calls == first_calls, "第二次 review 不应再触达 LLM"
+
+        a1 = client.post("/api/graph/analyze", json={"graph_id": body["graph_id"]})
+        analyze_calls = llm.calls
+        a2 = client.post("/api/graph/analyze", json={"graph_id": body["graph_id"]})
+        assert a2.status_code == 200
+        assert a2.json() == a1.json()
+        assert llm.calls == analyze_calls, "第二次 analyze 不应再触达 LLM"
+    finally:
+        set_llm(None)

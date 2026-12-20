@@ -136,13 +136,48 @@ export default function GraphView({ papers }: Props) {
     downloadText('AI综述.md', reviewToMarkdown(review))
   }, [review])
 
-  // 进入页面自动构建一次全馆藏图谱，评审/演示进来就有内容
+  // 进入页面自动构建全馆藏图谱并跑完 分析→综述→未来工作，评审进来即见全部结果
   const autoTried = useRef(false)
   useEffect(() => {
     if (autoTried.current || papers.length === 0 || graph) return
     autoTried.current = true
-    void runBuild()
-  }, [papers, graph, runBuild])
+    void (async () => {
+      setBusy('build')
+      setError(null)
+      try {
+        const res = await api.graphBuild(pickIds.length > 0 ? pickIds : undefined)
+        const g = await api.graphGet(res.graph_id)
+        setGraph(g)
+        setAnalysis(null)
+        setReview(null)
+        setFuture(null)
+        setSelected(null)
+        setBusy('analyze')
+        try {
+          setAnalysis(await api.graphAnalyze(g.graph_id))
+        } catch {
+          /* 指标失败不挡后续 */
+        }
+        setBusy('review')
+        try {
+          setReview(await api.graphReview(g.graph_id))
+        } catch {
+          /* 综述失败不挡后续 */
+        }
+        setBusy('future')
+        try {
+          setFuture(await api.graphFutureWork(g.graph_id))
+        } catch {
+          /* 未来工作失败不挡后续 */
+        }
+      } catch (e) {
+        setError(e)
+      } finally {
+        setBusy(null)
+      }
+    })()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [papers, graph])
 
   // —— ECharts 力导向图：节点大小=PageRank，双色=基石/边缘，hover 指标，点击选中 ——
   useEffect(() => {
