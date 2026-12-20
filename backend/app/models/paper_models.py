@@ -308,6 +308,14 @@ class PaperDB:
             row = conn.execute("SELECT * FROM papers WHERE paper_id = ?", (paper_id,)).fetchone()
         return dict(row) if row else None
 
+    def find_by_source_prefix(self, prefix: str) -> list[dict[str, Any]]:
+        """按 source_filename 前缀查询（arXiv 入库前快速判重用）。"""
+        with self._conn() as conn:
+            rows = conn.execute(
+                "SELECT * FROM papers WHERE source_filename LIKE ?", (f"{prefix}%",)
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def delete(self, paper_id: str) -> bool:
         """删除记录，返回是否命中。"""
         with self._conn() as conn:

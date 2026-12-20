@@ -388,11 +388,28 @@ def fetch_and_ingest(
     parsed_dir.mkdir(parents=True, exist_ok=True)
 
     client = arxiv if arxiv is not None else ArxivClient()
+    db = PaperDB(library_dir / "library.db")
+
+    # 快速判重（不下载）：同 arXiv 基号任意版本已入库即 duplicate，
+    # 免去整篇 PDF 下载（大 PDF + 并发下载实测可达 5~10 分钟）。
+    base, _ = parse_version(arxiv_id)
+    for row in db.find_by_source_prefix(base):
+        stem = Path(str(row["source_filename"])).stem
+        suffix = stem[len(base) :] if stem.startswith(base) else ""
+        if suffix == "" or (suffix.startswith("v") and suffix[1:].isdigit()):
+            return FetchResponse(
+                arxiv_id=arxiv_id,
+                paper_id=row["paper_id"],
+                title=row["title"],
+                num_pages=row["num_pages"],
+                parse_status="duplicate",
+                detail="already in library",
+            )
+
     payload = client.download_pdf(arxiv_id)  # 网络失败抛 ArxivError
 
     sha256 = hashlib.sha256(payload).hexdigest()
     paper_id = sha256[:12]
-    db = PaperDB(library_dir / "library.db")
     existing = db.get(paper_id)
     if existing is not None:
         return FetchResponse(

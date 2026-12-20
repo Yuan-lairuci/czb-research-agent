@@ -180,6 +180,39 @@ def test_fetch_and_ingest_writes_library(tmp_path):
     assert again.paper_id == expected_id
 
 
+def test_fetch_dedup_before_download(tmp_path):
+    """同 arXiv 基号不同版本再入库：判重在下载前，不触发下载直接 duplicate。
+
+    回归目标：旧实现在下载整篇 PDF（大 PDF 并发时 5~10 分钟）之后才发现重复，
+    前端 180s 轮询超时误报"入库解析失败"。
+    """
+    from app.services.arxiv_client import ArxivError
+    from app.services.recommend import fetch_and_ingest
+
+    payload = CORPUS.read_bytes()
+    expected_id = hashlib.sha256(payload).hexdigest()[:12]
+    fetch_and_ingest("1706.03762v7", arxiv=StubArxiv(payload), data_dir=tmp_path)
+
+    class NoDownloadArxiv:
+        def download_pdf(self, arxiv_id):
+            raise AssertionError("快速判重不应触发下载")
+
+    for suffix in ("v8", "v1", ""):
+        resp = fetch_and_ingest(
+            f"1706.03762{suffix}", arxiv=NoDownloadArxiv(), data_dir=tmp_path
+        )
+        assert resp.parse_status == "duplicate", suffix
+        assert resp.paper_id == expected_id
+
+    # 网络层客户端在此路径也不该被构造出问题；显式断言 ArxivError 不可达
+    class ExplodingArxiv:
+        def download_pdf(self, arxiv_id):
+            raise ArxivError("must not download")
+
+    resp = fetch_and_ingest("1706.03762", arxiv=ExplodingArxiv(), data_dir=tmp_path)
+    assert resp.parse_status == "duplicate"
+
+
 def test_fetch_endpoint_async_job_flow(tmp_path):
     """一键入库端点：POST 立即返回 job_id（running），轮询 job 端点取结果。
 
@@ -215,7 +248,7 @@ def test_fetch_endpoint_async_job_flow(tmp_path):
     assert body["status"] == "running"
 
     final = None
-    for _ in range(50):  # 最多等 5s
+    for _ in range(150):  # 最多等 15s（全量套件高负载下 5s 偶发不够）
         time.sleep(0.1)
         j = client.get(f"/api/recommend/fetch/job/{job_id}")
         assert j.status_code == 200
