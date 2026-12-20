@@ -183,6 +183,7 @@ export default function LibraryPanel({
         <span className="panel-count">{papers.length} 篇</span>
       </div>
 
+      <div className="library-body">
       <div className="library-upload">
         <Upload
           accept=".pdf,application/pdf"
@@ -224,6 +225,7 @@ export default function LibraryPanel({
         </Button>
       </div>
 
+      <div className="library-main">
       {error && (
         <Alert
           type="error"
@@ -328,6 +330,8 @@ export default function LibraryPanel({
             </div>
           )
         })}
+      </div>
+      </div>
       </div>
 
       <Modal

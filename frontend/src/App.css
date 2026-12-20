@@ -158,10 +158,31 @@
 }
 
 /* ---------- 左栏·文献库 ---------- */
-.library-upload {
+/* 左右布局：左侧上传/去重固定宽，右侧论文列表吃满剩余宽度；窄屏下列表不再被挤到下方 */
+.library-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: stretch;
+  gap: 14px;
   padding: 14px 16px;
-  border-bottom: 1px solid #eef2f7;
+}
+.library-upload {
+  flex: 0 0 260px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 14px;
+  border: 1px solid #eef2f7;
+  border-radius: 14px;
   background: linear-gradient(180deg, #f6faff 0%, #ffffff 100%);
+}
+.library-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
 }
 .library-upload .ant-upload {
   display: block;
@@ -214,16 +235,16 @@
 .library-list {
   flex: 1;
   overflow-y: auto;
-  padding: 14px 16px;
+  padding: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
   /* 显式行高按内容撑开：auto 隐式行会被 Chromium 压塌成纯 padding 高度 */
   grid-auto-rows: max-content;
   align-content: start;
   gap: 14px;
 }
 .library-upload .dedup-btn.ant-btn {
-  margin-top: 10px;
+  margin-top: auto;
   height: 36px;
   border-radius: 10px;
   border: 1px solid #cfe0fb;
@@ -871,4 +892,19 @@
 }
 ::-webkit-scrollbar-track {
   background: transparent;
+}
+
+/* 窄屏：左列收窄，保证右侧论文列表有足够宽度 */
+@media (max-width: 1100px) {
+  .library-body {
+    padding: 10px 12px;
+    gap: 10px;
+  }
+  .library-upload {
+    flex-basis: 200px;
+    padding: 10px;
+  }
+  .upload-area {
+    padding: 14px 8px;
+  }
 }
