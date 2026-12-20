@@ -64,6 +64,20 @@ class FetchResponse(BaseModel):
     detail: str | None = None
 
 
+class FetchJobOut(BaseModel):
+    """一键入库异步任务状态：POST /fetch 返回 job_id，轮询 /fetch/job/{id} 取结果。
+
+    选型理由：下载+解析大 PDF 可超 60s，同步长连接会被中间设备（NAT/浏览器）
+    掐断（实测 TypeError: Failed to fetch + nginx 499）；改后台任务+短轮询，
+    每次轮询都是短连接，不再受长连接超时影响。
+    """
+
+    job_id: str
+    status: str = Field(description="running / done / error")
+    response: FetchResponse | None = None
+    detail: str | None = None
+
+
 class ByPaperRequest(BaseModel):
     """基于单篇论文的推荐请求。"""
 

@@ -79,8 +79,26 @@ export default function RecommendView({ papers }: Props) {
     const key = candidateKey(c)
     setFetchMap((m) => ({ ...m, [key]: 'loading' }))
     try {
-      const res = await api.recommendFetch(c.arxiv_id)
-      setFetchMap((m) => ({ ...m, [key]: res }))
+      // 异步任务+轮询：大 PDF 下载解析可超 60s，长连接会被中间设备掐断，
+      // 改为 2s 一次短轮询（POST /fetch 返回 job_id，GET /fetch/job/{id} 取结果）。
+      const job = await api.recommendFetch(c.arxiv_id)
+      const started = Date.now()
+      for (;;) {
+        await new Promise((r) => setTimeout(r, 2000))
+        const st = await api.recommendFetchJob(job.job_id)
+        if (st.status === 'done' && st.response) {
+          setFetchMap((m) => ({ ...m, [key]: st.response as FetchResponse }))
+          return
+        }
+        if (st.status === 'error') {
+          setFetchMap((m) => ({ ...m, [key]: st.detail || '入库失败' }))
+          return
+        }
+        if (Date.now() - started > 180_000) {
+          setFetchMap((m) => ({ ...m, [key]: '入库超时（3 分钟），请稍后刷新文献库确认或重试' }))
+          return
+        }
+      }
     } catch (e) {
       const msg = e instanceof api.ApiError ? e.message : String(e)
       setFetchMap((m) => ({ ...m, [key]: msg }))
@@ -206,6 +224,14 @@ export default function RecommendView({ papers }: Props) {
                           </a>
                         )}
                       </div>
+                      {fetched === 'loading' && (
+                        <Alert
+                          className="rec-fetch-alert"
+                          type="info"
+                          showIcon
+                          message="入库处理中…（下载+解析约 10 秒 ~ 2 分钟，请勿关闭页面）"
+                        />
+                      )}
                       {fetched && fetched !== 'loading' && (
                         <Alert
                           className="rec-fetch-alert"

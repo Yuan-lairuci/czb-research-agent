@@ -178,3 +178,52 @@ def test_fetch_and_ingest_writes_library(tmp_path):
     again = fetch_and_ingest("1706.03762v7", arxiv=StubArxiv(payload), data_dir=tmp_path)
     assert again.parse_status == "duplicate"
     assert again.paper_id == expected_id
+
+
+def test_fetch_endpoint_async_job_flow(tmp_path):
+    """一键入库端点：POST 立即返回 job_id（running），轮询 job 端点取结果。
+
+    回归目标：大 PDF 下载+解析超 60s 时同步长连接被中间设备掐断
+    （nginx 499 / TypeError: Failed to fetch）；异步任务+短轮询不受影响。
+    """
+    import time
+
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from app.api.recommend import create_recommend_router
+
+    pdf = CORPUS.read_bytes()
+    app = FastAPI()
+    app.include_router(
+        create_recommend_router(data_dir=tmp_path, s2=StubS2(), arxiv=StubArxiv(pdf))
+    )
+    client = TestClient(app)
+
+    # 坏 id 同步 400（不进入任务）
+    bad = client.post("/api/recommend/fetch", json={"arxiv_id": "not an id!!"})
+    assert bad.status_code == 400
+
+    # 未知 job 404
+    assert client.get("/api/recommend/fetch/job/nope123").status_code == 404
+
+    # 提交任务 → running，轮询到 done 且带 FetchResponse 结果
+    r = client.post("/api/recommend/fetch", json={"arxiv_id": "1706.03762v7"})
+    assert r.status_code == 200
+    body = r.json()
+    job_id = body["job_id"]
+    assert body["status"] == "running"
+
+    final = None
+    for _ in range(50):  # 最多等 5s
+        time.sleep(0.1)
+        j = client.get(f"/api/recommend/fetch/job/{job_id}")
+        assert j.status_code == 200
+        if j.json()["status"] != "running":
+            final = j.json()
+            break
+    assert final is not None, "job did not finish in 5s"
+    assert final["status"] == "done", final
+    assert final["response"]["parse_status"] == "parsed"
+    assert final["response"]["title"]
+    assert final["response"]["num_pages"] > 0

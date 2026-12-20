@@ -207,6 +207,14 @@ export interface SearchResponse {
   arxiv_ok: boolean
 }
 
+/** POST /api/recommend/fetch（异步任务）+ GET /api/recommend/fetch/job/{id} */
+export interface FetchJobOut {
+  job_id: string
+  status: 'running' | 'done' | 'error'
+  response?: FetchResponse | null
+  detail?: string | null
+}
+
 /** POST /api/recommend/fetch */
 export interface FetchResponse {
   arxiv_id: string

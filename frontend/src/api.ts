@@ -15,6 +15,7 @@ import type {
   DiagramKind,
   DiagramResponse,
   FeedbackResponse,
+  FetchJobOut,
   FetchResponse,
   FutureWorkResponse,
   GraphAnalyzeResponse,
@@ -354,12 +355,16 @@ export function recommendSearch(query: string, limit = 10): Promise<SearchRespon
   })
 }
 
-export function recommendFetch(arxivId: string): Promise<FetchResponse> {
-  return request<FetchResponse>('/api/recommend/fetch', {
+export function recommendFetch(arxivId: string): Promise<FetchJobOut> {
+  return request<FetchJobOut>('/api/recommend/fetch', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ arxiv_id: arxivId }),
   })
+}
+
+export function recommendFetchJob(jobId: string): Promise<FetchJobOut> {
+  return request<FetchJobOut>(`/api/recommend/fetch/job/${jobId}`)
 }
 
 export function recommendByPaper(paperId: string, topK = 10): Promise<ByPaperResponse> {
