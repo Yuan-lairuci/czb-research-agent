@@ -532,6 +532,10 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  background:
+    radial-gradient(560px 220px at 50% 32%, rgba(37, 99, 235, 0.06), transparent 70%),
+    linear-gradient(180deg, #f8fbff 0%, #ffffff 75%);
+  border-radius: 12px;
 }
 .pdf-page {
   position: relative;
